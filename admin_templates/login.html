@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section class="panel"><h2>管理員登入（示範）</h2><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>管理員密碼</label><input class="form-control my-2" type="password" name="password" required><button class="btn btn-primary">登入</button></form></section>{% endblock %}

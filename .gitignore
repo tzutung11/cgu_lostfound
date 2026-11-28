@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
+lostfound.db
+instance/
+uploads/*
+!uploads/.gitkeep
+.pytest_cache/
