@@ -7,6 +7,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from common import create_app, UPLOAD_DIR
 from models import db, FoundItem, Claim, Notification, notify
+from photo_storage import photo_response
 
 app = create_app('admin_templates', 'cgu_admin_session')
 limiter = Limiter(get_remote_address, app=app, default_limits=[])
@@ -43,11 +44,13 @@ def admin():
     require_admin()
     return render_template('admin.html', items=FoundItem.query.order_by(FoundItem.id.desc()).all(), claims=Claim.query.order_by(Claim.id.desc()).all(), notifications=Notification.query.order_by(Notification.id.desc()).limit(100).all())
 
-@app.route('/uploads/<filename>')
+@app.route("/uploads/<filename>")
 def uploaded(filename):
     require_admin()
-    FoundItem.query.filter_by(image=filename).first_or_404()
-    return send_from_directory(UPLOAD_DIR, filename)
+    FoundItem.query.filter_by(
+        image=filename
+    ).first_or_404()
+    return photo_response(filename)
 
 @app.route('/admin/item/<int:item_id>/<action>', methods=['POST'])
 def review_item(item_id, action):

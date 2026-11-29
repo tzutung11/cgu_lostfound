@@ -8,25 +8,56 @@ from flask import render_template, request, redirect, url_for, flash, send_from_
 from sqlalchemy.exc import IntegrityError
 from common import create_app, UPLOAD_DIR
 from models import db, FoundItem, Claim, CATEGORIES, notify
-
+from io import BytesIO
+from photo_storage import (
+    upload_photo_bytes,
+    delete_photo,
+    photo_response,
+)
 app = create_app('public_templates', 'cgu_public_session')
 
 def upload_photo(file):
     if not file or not file.filename:
-        raise ValueError('請上傳一張照片')
-    if Path(file.filename).suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp'}:
-        raise ValueError('照片僅接受 JPG、PNG 或 WEBP')
+        raise ValueError("請上傳一張照片")
+
+    if Path(file.filename).suffix.lower() not in {
+        ".jpg", ".jpeg", ".png", ".webp"
+    }:
+        raise ValueError("照片僅接受 JPG、PNG 或 WEBP")
+
     try:
         image = Image.open(file.stream)
         image.verify()
         file.stream.seek(0)
-        image = Image.open(file.stream)
-        image.thumbnail((1600, 1600))
-        filename = f'{uuid4().hex}.jpg'
-        image.convert('RGB').save(UPLOAD_DIR / filename, 'JPEG', quality=85)
-        return filename
-    except (UnidentifiedImageError, OSError, ValueError):
-        raise ValueError('照片檔案無效')
+
+        with Image.open(file.stream) as image:
+            image.thumbnail((1600, 1600))
+
+            buffer = BytesIO()
+            image.convert("RGB").save(
+                buffer, "JPEG", quality=85
+            )
+
+        data = buffer.getvalue()
+
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        Image.DecompressionBombError,
+    ):
+        raise ValueError("照片檔案無效") from None
+
+    filename = f"{uuid4().hex}.jpg"
+
+    try:
+        upload_photo_bytes(filename, data)
+    except Exception:
+        raise ValueError(
+            "照片上傳失敗，請稍後重試或檢查雲端設定"
+        ) from None
+
+    return filename
 
 @app.route('/')
 def home():
@@ -65,7 +96,10 @@ def register():
                 db.session.commit()
             except Exception:
                 db.session.rollback()
-                (UPLOAD_DIR / filename).unlink(missing_ok=True)
+                try:
+                    delete_photo(filename)
+                except Exception:
+                    app.logger.warning("清理未完成登記的雲端照片失敗")
                 raise
             flash(f'登記成功！紀錄編號 FI{item.id:05d}，目前待管理員審核。', 'success')
             return redirect(url_for('home'))
@@ -75,11 +109,12 @@ def register():
 
 @app.route('/uploads/<filename>')
 def uploaded(filename):
-    item = FoundItem.query.filter_by(image=filename).first_or_404()
-    if item.status not in ('已公告', '逾期'):
+    item = FoundItem.query.filter_by(
+        image=filename
+    ).first_or_404()
+    if item.status not in ("已公告", "逾期"):
         abort(404)
-    return send_from_directory(UPLOAD_DIR, filename)
-
+    return photo_response(filename, blurred=True)
 @app.route('/item/<int:item_id>')
 def detail(item_id):
     item = db.get_or_404(FoundItem, item_id)

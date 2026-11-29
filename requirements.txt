@@ -5,3 +5,5 @@ Flask-Limiter>=3.10,<5
 Pillow>=11,<13
 psycopg[binary]>=3.2,<4
 gunicorn>=22,<24
+python-dotenv>=1,<2
+supabase>=2,<3
